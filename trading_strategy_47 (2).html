@@ -1,0 +1,1844 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Strategy 47 — Terminal & Minage PoW</title>
+    <style>
+        /* =========================================================
+           1. VARIABLES & RESET NATIF (ZERO DEPENDANCE EXTERNE)
+           ========================================================= */
+        :root {
+            --bg: #070b14;
+            --panel: #0f1626;
+            --panel-alt: #131c31;
+            --border: #1e2a45;
+            --border-bright: #2c3e66;
+            --text: #e6edf7;
+            --text-muted: #8b9bb8;
+            --primary: #3b82f6;
+            --cyan: #06b6d4;
+            --emerald: #10b981;
+            --red: #ef4444;
+            --amber: #f59e0b;
+            --purple: #8b5cf6;
+            --radius: 10px;
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100%;
+            min-height: 100vh;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: var(--font-sans);
+            font-size: 14px;
+            line-height: 1.5;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .tabular { font-variant-numeric: tabular-nums; }
+        .mono { font-family: var(--font-mono); }
+
+        /* =========================================================
+           2. EN-TETE COMPACT & BARRE D'ETAT
+           ========================================================= */
+        header {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background: rgba(15, 22, 38, 0.96);
+            backdrop-filter: blur(8px);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 16px;
+        }
+
+        .header-inner {
+            max-width: 1520px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .brand-logo {
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, var(--primary), var(--cyan));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 13px;
+            color: #fff;
+            flex-shrink: 0;
+            box-shadow: 0 0 14px rgba(6, 182, 212, 0.35);
+        }
+
+        .brand-text h1 {
+            font-size: 15px;
+            font-weight: 700;
+            color: #fff;
+            line-height: 1.2;
+        }
+
+        .brand-text p {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .header-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--emerald);
+            box-shadow: 0 0 8px var(--emerald);
+            animation: pulse 1.6s infinite ease-in-out;
+        }
+
+        .dot.paused {
+            background: var(--amber);
+            box-shadow: 0 0 8px var(--amber);
+            animation: none;
+        }
+
+        .dot.mining {
+            background: var(--cyan);
+            box-shadow: 0 0 8px var(--cyan);
+            animation: pulse 0.8s infinite ease-in-out;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.85); }
+        }
+
+        /* =========================================================
+           3. BOUTONS & CONTROLES
+           ========================================================= */
+        button, select {
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            border-radius: 8px;
+            border: 1px solid var(--border-bright);
+            background: var(--panel-alt);
+            color: var(--text);
+            padding: 6px 12px;
+            transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+        }
+
+        button {
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+        }
+
+        button:hover {
+            background: #1b2847;
+            border-color: var(--primary);
+        }
+
+        button:active { transform: scale(0.97); }
+        select { cursor: pointer; max-width: 100%; }
+
+        .btn-primary { background: var(--primary); border-color: #2563eb; color: #fff; }
+        .btn-primary:hover { background: #2563eb; }
+        .btn-cyan { background: rgba(6, 182, 212, 0.15); border-color: rgba(6, 182, 212, 0.45); color: #67e8f9; }
+        .btn-cyan:hover { background: rgba(6, 182, 212, 0.25); }
+        .btn-emerald { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+        .btn-emerald:hover { background: rgba(16, 185, 129, 0.25); }
+        .btn-danger { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+        .btn-danger:hover { background: rgba(239, 68, 68, 0.24); }
+        .btn-amber { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.45); color: #fcd34d; }
+        .btn-amber:hover { background: rgba(245, 158, 11, 0.25); }
+        .btn-sm { padding: 4px 8px; font-size: 11px; border-radius: 6px; }
+
+        /* =========================================================
+           4. NAVIGATION PAR ONGLETS
+           ========================================================= */
+        .tabs-bar {
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+            padding: 0 16px;
+            overflow-x: auto;
+        }
+
+        .tabs-inner {
+            max-width: 1520px;
+            margin: 0 auto;
+            display: flex;
+            gap: 4px;
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            border-radius: 0;
+            padding: 12px 14px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .tab-btn:hover {
+            background: rgba(255, 255, 255, 0.03);
+            color: var(--text);
+            border-color: transparent;
+        }
+
+        .tab-btn.active {
+            color: #fff;
+            border-bottom-color: var(--cyan);
+            background: rgba(6, 182, 212, 0.07);
+        }
+
+        /* =========================================================
+           5. CONTENEUR PRINCIPAL, CARTES & GRILLES
+           ========================================================= */
+        main {
+            max-width: 1520px;
+            margin: 0 auto;
+            padding: 16px;
+        }
+
+        .tab-panel {
+            display: none;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .tab-panel.active { display: flex; }
+
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+            min-width: 0;
+        }
+
+        .card-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 12px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .card-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .card-subtitle {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+            gap: 12px;
+        }
+
+        .kpi-card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .kpi-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .kpi-value {
+            font-size: 20px;
+            font-weight: 800;
+            color: #fff;
+        }
+
+        .kpi-sub {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .dash-grid {
+            display: grid;
+            grid-template-columns: 1fr 360px;
+            gap: 16px;
+        }
+
+        .mining-grid {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 16px;
+        }
+
+        @media (max-width: 1080px) {
+            .dash-grid, .mining-grid { grid-template-columns: 1fr; }
+        }
+
+        /* CANVAS */
+        .canvas-box {
+            position: relative;
+            width: 100%;
+            height: 340px;
+            background: #060911;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .canvas-box-sm {
+            height: 250px;
+        }
+
+        @media (max-width: 640px) {
+            .canvas-box { height: 260px; }
+            .canvas-box-sm { height: 210px; }
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .legend-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 14px;
+            margin-top: 10px;
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .swatch {
+            width: 10px;
+            height: 3px;
+            border-radius: 2px;
+        }
+
+        /* LOGS & CONSOLE MINAGE */
+        .logs-list {
+            height: 340px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding-right: 4px;
+        }
+
+        .mining-console {
+            height: 250px;
+            overflow-y: auto;
+            background: #05080f;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .log-item {
+            padding: 7px 10px;
+            border-radius: 6px;
+            background: var(--bg);
+            border-left: 3px solid var(--border-bright);
+            font-size: 11px;
+            font-family: var(--font-mono);
+            word-break: break-word;
+        }
+
+        .log-long { border-left-color: var(--emerald); }
+        .log-short { border-left-color: var(--red); }
+        .log-hedge { border-left-color: var(--purple); }
+        .log-block { border-left-color: var(--cyan); }
+        .log-mine { border-left-color: var(--amber); background: rgba(245, 158, 11, 0.08); }
+
+        .mining-banner {
+            display: none;
+            padding: 10px 14px;
+            border-radius: 8px;
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(16, 185, 129, 0.5);
+            color: #6ee7b7;
+            font-size: 12px;
+            font-weight: 600;
+            font-family: var(--font-mono);
+        }
+
+        .mining-banner.show { display: block; }
+
+        /* CONTROLS BAR (MINING) */
+        .mining-controls-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 12px;
+            align-items: end;
+        }
+
+        .field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .field-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-weight: 600;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        input[type="range"] {
+            accent-color: var(--cyan);
+            cursor: pointer;
+            width: 100%;
+        }
+
+        /* TABLES */
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 720px;
+            text-align: left;
+            font-size: 12px;
+        }
+
+        thead {
+            background: var(--panel-alt);
+            color: var(--text-muted);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        th, td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border);
+            vertical-align: middle;
+        }
+
+        tbody tr:last-child td { border-bottom: none; }
+        tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
+
+        /* BADGES & TEXT COLORS */
+        .badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 5px;
+            font-size: 10px;
+            font-weight: 700;
+            font-family: var(--font-mono);
+            text-transform: uppercase;
+        }
+
+        .badge-green { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+        .badge-red { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+        .badge-cyan { background: rgba(6, 182, 212, 0.16); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.35); }
+        .badge-purple { background: rgba(139, 92, 246, 0.16); color: #c4b5fd; border: 1px solid rgba(139, 92, 246, 0.35); }
+        .badge-amber { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+
+        .text-green { color: var(--emerald); }
+        .text-red { color: var(--red); }
+        .text-cyan { color: var(--cyan); }
+        .text-amber { color: var(--amber); }
+        .text-muted { color: var(--text-muted); }
+
+        /* OFFLINE WALLETS GRID */
+        .offline-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+            gap: 14px;
+        }
+
+        .wallet-card {
+            background: var(--bg);
+            border: 1px solid rgba(6, 182, 212, 0.32);
+            border-radius: var(--radius);
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .wallet-card h3 { font-size: 13px; font-weight: 700; color: #fff; line-height: 1.35; }
+
+        .wallet-metrics {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        .kv-list { display: flex; flex-direction: column; gap: 6px; font-size: 11px; }
+        .kv-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .kv-val {
+            font-family: var(--font-mono);
+            color: #dbeafe;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 68%;
+            text-align: right;
+        }
+
+        /* BLOCKCHAIN FEED */
+        .chain-feed {
+            max-height: 380px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding-right: 4px;
+        }
+
+        .block-card {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--cyan);
+            border-radius: 8px;
+            padding: 10px 12px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+        }
+
+        .block-card.pow-block {
+            border-left-color: var(--amber);
+            background: rgba(245, 158, 11, 0.04);
+        }
+
+        .block-hashes { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+        .hash-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+
+        /* TOASTS */
+        #toast-container {
+            position: fixed;
+            bottom: 18px;
+            right: 18px;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            pointer-events: none;
+        }
+
+        .toast {
+            background: #142038;
+            border: 1px solid var(--cyan);
+            color: #fff;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            animation: slideIn 0.2s ease-out;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateY(12px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- =========================================================
+         EN-TETE PRINCIPAL
+         ========================================================= -->
+    <header>
+        <div class="header-inner">
+            <div class="brand">
+                <div class="brand-logo">TS47</div>
+                <div class="brand-text">
+                    <h1>Trading Strategy 47</h1>
+                    <p>Terminal Multi-Directionnel, Wallets Hors Ligne, Blockchain & Minage PoW</p>
+                </div>
+            </div>
+
+            <div class="header-controls">
+                <div class="status-pill">
+                    <span id="status-dot" class="dot"></span>
+                    <span id="status-text">ACTIF</span>
+                </div>
+                <div class="status-pill mono tabular">
+                    <span class="text-muted">Hashrate :</span>
+                    <span id="hdr-hashrate" class="text-cyan">0 H/s</span>
+                </div>
+                <div class="status-pill mono tabular">
+                    <span class="text-muted">PnL Global :</span>
+                    <span id="hdr-global-pnl" class="text-green">+0.00 €</span>
+                </div>
+                <button id="btn-toggle-sim" class="btn-emerald">⏸ Pause</button>
+                <button id="btn-export-json" class="btn-cyan">⬇ .JSON</button>
+                <button id="btn-export-txt">⬇ .TXT</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- =========================================================
+         NAVIGATION (5 ONGLETS)
+         ========================================================= -->
+    <nav class="tabs-bar" aria-label="Navigation principale">
+        <div class="tabs-inner">
+            <button class="tab-btn active" data-tab="dashboard">📊 Tableau de bord</button>
+            <button class="tab-btn" data-tab="positions">⚡ Positions & Flux</button>
+            <button class="tab-btn" data-tab="wallets">💼 Wallets & Clés</button>
+            <button class="tab-btn" data-tab="offline">🔐 Wallets Hors Ligne & Blockchain</button>
+            <button class="tab-btn" data-tab="mining">⛏ Minage en Direct</button>
+        </div>
+    </nav>
+
+    <main>
+        <!-- =========================================================
+             ONGLET 1 : TABLEAU DE BORD
+             ========================================================= -->
+        <section id="tab-dashboard" class="tab-panel active">
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <span class="kpi-label">Capital Total</span>
+                    <span id="kpi-capital" class="kpi-value tabular">0.00 €</span>
+                    <span id="kpi-wallet-count" class="kpi-sub">0 wallets actifs</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">PnL Continu</span>
+                    <span id="kpi-realized" class="kpi-value tabular text-green">+0.00 €</span>
+                    <span id="kpi-winrate" class="kpi-sub">Réussite : --%</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Positions Ouvertes</span>
+                    <span id="kpi-open-count" class="kpi-value tabular">0</span>
+                    <span id="kpi-unrealized" class="kpi-sub">Latent : +0.00 €</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Hashrate de Minage</span>
+                    <span id="kpi-hashrate" class="kpi-value tabular text-cyan">0 H/s</span>
+                    <span id="kpi-miner-status" class="kpi-sub">Mineur en attente</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Blocs Minés</span>
+                    <span id="kpi-blocks" class="kpi-value tabular text-amber">0</span>
+                    <span id="kpi-chain-height" class="kpi-sub">Hauteur chaîne : #0</span>
+                </div>
+            </div>
+
+            <div class="dash-grid">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Flux de Marché Temps Réel & Cône Prévisionnel</div>
+                            <div class="card-subtitle">EMA courte (8), EMA longue (20), projection future et marqueurs Long / Short</div>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted);">
+                            <label for="vol-slider">Volatilité :</label>
+                            <input id="vol-slider" type="range" min="0.4" max="3.0" step="0.1" value="1.2" style="width:90px;">
+                            <span id="vol-display" class="mono tabular">1.2%</span>
+                        </div>
+                    </div>
+                    <div id="market-canvas-box" class="canvas-box">
+                        <canvas id="market-canvas"></canvas>
+                    </div>
+                    <div class="legend-row">
+                        <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span>Prix en direct</span>
+                        <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span>EMA Courte (8)</span>
+                        <span class="legend-item"><span class="swatch" style="background:#a78bfa"></span>EMA Longue (20)</span>
+                        <span class="legend-item"><span class="swatch" style="background:rgba(6,182,212,0.45)"></span>Cône prévisionnel</span>
+                        <span class="legend-item"><span class="swatch" style="background:#10b981; width:7px; height:7px; border-radius:50%"></span>Long</span>
+                        <span class="legend-item"><span class="swatch" style="background:#ef4444; width:7px; height:7px; border-radius:50%"></span>Short</span>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Contrôles Rapides & Journal</div>
+                            <div class="card-subtitle">Flux d'exécution et événements PoW</div>
+                        </div>
+                        <div style="display:flex; gap:6px;">
+                            <button id="btn-quick-mine" class="btn-amber btn-sm">⛏ Minage</button>
+                            <button id="btn-clear-logs" class="btn-sm">Effacer</button>
+                        </div>
+                    </div>
+                    <div id="logs-container" class="logs-list"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             ONGLET 2 : POSITIONS & FLUX
+             ========================================================= -->
+        <section id="tab-positions" class="tab-panel">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Indicateurs de Stratégie & Flux Actuel</div>
+                        <div class="card-subtitle">Détection des inversions de flux, écarts de volatilité et couverture automatique</div>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <span id="ind-price" class="badge badge-cyan tabular">Prix : 100.00</span>
+                        <span id="ind-ema8" class="badge badge-amber tabular">EMA8 : 100.00</span>
+                        <span id="ind-ema20" class="badge badge-purple tabular">EMA20 : 100.00</span>
+                        <span id="ind-signal" class="badge badge-green">SIGNAL : LONG</span>
+                    </div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+                    <button id="btn-open-long" class="btn-emerald btn-sm">+ Ouvrir Long</button>
+                    <button id="btn-open-short" class="btn-danger btn-sm">+ Ouvrir Short</button>
+                    <button id="btn-close-all" class="btn-sm">Tout Clôturer & Encaisser</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Direction</th>
+                                <th>Wallet lié</th>
+                                <th>Stratégie</th>
+                                <th>Entrée</th>
+                                <th>Actuel</th>
+                                <th>Taille</th>
+                                <th>PnL Latent</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="positions-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             ONGLET 3 : WALLETS & CLES
+             ========================================================= -->
+        <section id="tab-wallets" class="tab-panel">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Wallets Synchronisés & Clés (WLT-47-XXXX)</div>
+                        <div class="card-subtitle">6 wallets générés aléatoirement avec sauvegarde localStorage, masquage de clé et export</div>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button id="btn-add-wallet" class="btn-primary btn-sm">+ Nouveau Wallet</button>
+                        <button id="btn-reset-storage" class="btn-danger btn-sm">↺ Réinitialiser</button>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Identifiant</th>
+                                <th>Stratégie</th>
+                                <th>Adresse Hex</th>
+                                <th>Clé API</th>
+                                <th>Clé Privée</th>
+                                <th>Solde</th>
+                                <th>PnL Encaissé</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="wallets-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             ONGLET 4 : WALLETS HORS LIGNE & BLOCKCHAIN
+             ========================================================= -->
+        <section id="tab-offline" class="tab-panel">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Wallets Hors Ligne & Cryptos Indépendantes</div>
+                        <div class="card-subtitle">3 profils personnalisés avec signature cryptographique, hash SHA-256 et export direct</div>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button id="btn-export-offline-json" class="btn-cyan btn-sm">⬇ Registre Complet (.JSON)</button>
+                        <button id="btn-export-offline-txt" class="btn-sm">⬇ Registre Complet (.TXT)</button>
+                    </div>
+                </div>
+                <div id="offline-wallets-grid" class="offline-grid"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Explorateur Mini-Blockchain en Direct</div>
+                        <div class="card-subtitle">Blocs de règlement trading (<span class="text-cyan">cyan</span>) et blocs minés Proof-of-Work (<span class="text-amber">ambre</span>)</div>
+                    </div>
+                    <span id="chain-badge" class="badge badge-cyan tabular">Hauteur : #0</span>
+                </div>
+                <div id="blockchain-feed" class="chain-feed"></div>
+            </div>
+        </section>
+
+        <!-- =========================================================
+             ONGLET 5 : MINAGE EN DIRECT (NOUVEAU)
+             ========================================================= -->
+        <section id="tab-mining" class="tab-panel">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">⛏ Moteur de Minage Proof-of-Work en Direct</div>
+                        <div class="card-subtitle">Calcul asynchrone non-bloquant (SHA-256 simulé haute vitesse) — crédite automatiquement les wallets hors ligne</div>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button id="btn-toggle-mining" class="btn-amber">▶ Démarrer le minage</button>
+                        <button id="btn-export-mining-json" class="btn-cyan btn-sm">⬇ Rapport .JSON</button>
+                        <button id="btn-export-mining-txt" class="btn-sm">⬇ Rapport .TXT</button>
+                    </div>
+                </div>
+
+                <div class="mining-controls-grid">
+                    <div class="field-group">
+                        <label class="field-label" for="miner-wallet-select">
+                            <span>Wallet destinataire</span>
+                        </label>
+                        <select id="miner-wallet-select">
+                            <option value="AUTO">Répartition automatique (3 wallets hors ligne)</option>
+                            <option value="OFFLINE-KEB-01">OFFLINE-KEB-01 — Karim El Brirchi</option>
+                            <option value="OFFLINE-GPRO-02">OFFLINE-GPRO-02 — Gemini Pro</option>
+                            <option value="OFFLINE-KEBGP-03">OFFLINE-KEBGP-03 — Karim El Brirchi & Gemini Pro</option>
+                        </select>
+                    </div>
+
+                    <div class="field-group">
+                        <label class="field-label" for="miner-threads">
+                            <span>Puissance / Threads simulés</span>
+                            <span id="miner-threads-val" class="mono text-cyan">3x</span>
+                        </label>
+                        <input id="miner-threads" type="range" min="1" max="8" step="1" value="3">
+                    </div>
+
+                    <div class="field-group">
+                        <label class="field-label" for="miner-difficulty">
+                            <span>Difficulté (zéros en préfixe)</span>
+                            <span id="miner-diff-val" class="mono text-amber">2 zéros ("00...")</span>
+                        </label>
+                        <input id="miner-difficulty" type="range" min="1" max="5" step="1" value="2">
+                    </div>
+                </div>
+            </div>
+
+            <div id="mining-banner" class="mining-banner"></div>
+
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <span class="kpi-label">Hashrate Actuel</span>
+                    <span id="m-kpi-hashrate" class="kpi-value tabular text-cyan">0 H/s</span>
+                    <span id="m-kpi-status" class="kpi-sub">Arrêté</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Total Hashs Calculés</span>
+                    <span id="m-kpi-total-hashes" class="kpi-value tabular">0</span>
+                    <span class="kpi-sub">Depuis l'ouverture</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Blocs PoW Minés</span>
+                    <span id="m-kpi-blocks" class="kpi-value tabular text-amber">0</span>
+                    <span id="m-kpi-avg-time" class="kpi-sub">Temps moyen : -- s</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Récompenses Accumulées</span>
+                    <span id="m-kpi-rewards" class="kpi-value tabular text-green">+0.00 €</span>
+                    <span class="kpi-sub">Créditées en direct</span>
+                </div>
+            </div>
+
+            <div class="mining-grid">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Graphique Hashrate en Temps Réel</div>
+                            <div class="card-subtitle">Mesure continue (H/s) mise à jour toutes les secondes</div>
+                        </div>
+                        <span id="m-target-badge" class="badge badge-amber mono">Cible : 00...</span>
+                    </div>
+                    <div id="hashrate-canvas-box" class="canvas-box canvas-box-sm">
+                        <canvas id="hashrate-canvas"></canvas>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Console de Minage (Nonces & Hashs)</div>
+                            <div class="card-subtitle">Candidats testés et confirmations instantanées</div>
+                        </div>
+                        <button id="btn-clear-miner-console" class="btn-sm">Effacer</button>
+                    </div>
+                    <div id="mining-console" class="mining-console"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div id="toast-container"></div>
+
+    <!-- =========================================================
+         LOGIQUE APPLICATIVE (100% AUTONOME)
+         ========================================================= -->
+    <script>
+        (function () {
+            "use strict";
+
+            const STORAGE_KEY = "TS47_STATE_V4";
+            const STRATEGIES = [
+                "Long/Short Delta Neutral",
+                "Hedging Inversions de Flux",
+                "Arbitrage Volatilité",
+                "Suivi de Tendance EMA"
+            ];
+
+            let appState = null;
+            let isRunning = true;
+            let volatility = 1.2;
+            let tickCounter = 0;
+            let revealedKeys = {};
+
+            // Etat marché
+            let priceHistory = [];
+            let tradeMarkers = [];
+            let currentPrice = 100.0;
+            let lastFlowDirection = 1;
+
+            // Etat du mineur PoW
+            let isMining = false;
+            let minerTimer = null;
+            let currentNonce = 0;
+            let hashesThisSecond = 0;
+            let currentHashrate = 0;
+            let hashrateHistory = new Array(40).fill(0);
+            let lastBlockFoundAt = Date.now();
+            let autoWalletIdx = 0;
+
+            // =========================================================
+            // HELPERS CRYPTO & GENERATION
+            // =========================================================
+            function randomHex(len) {
+                const chars = "0123456789abcdef";
+                let out = "";
+                for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * 16)];
+                return out;
+            }
+
+            function randomAlnum(len) {
+                const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+                let out = "";
+                for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+                return out;
+            }
+
+            function pseudoSha256(str) {
+                let h1 = 0xdeadbeef ^ str.length;
+                let h2 = 0x41c6ce57 ^ str.length;
+                for (let i = 0; i < str.length; i++) {
+                    const ch = str.charCodeAt(i);
+                    h1 = Math.imul(h1 ^ ch, 2654435761);
+                    h2 = Math.imul(h2 ^ ch, 1597334677);
+                }
+                h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+                h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+                const p1 = (h2 >>> 0).toString(16).padStart(8, "0");
+                const p2 = (h1 >>> 0).toString(16).padStart(8, "0");
+                const p3 = ((h1 ^ h2) >>> 0).toString(16).padStart(8, "0");
+                const p4 = ((h1 + h2) >>> 0).toString(16).padStart(8, "0");
+                return (p1 + p2 + p3 + p4 + p4 + p3 + p2 + p1).slice(0, 64);
+            }
+
+            function formatHashrate(hps) {
+                if (hps >= 1000) return (hps / 1000).toFixed(2) + " kH/s";
+                return Math.round(hps) + " H/s";
+            }
+
+            function createCustomOfflineWallets() {
+                return [
+                    {
+                        id: "OFFLINE-KEB-01",
+                        name: "Wallet Hors Ligne — Crypto créée par Karim El Brirchi",
+                        ticker: "KEB",
+                        isOffline: true,
+                        address: "0xKEB" + randomHex(37),
+                        apiKey: "OFF-KEB-" + randomAlnum(4) + "-" + randomAlnum(4),
+                        privKey: "0xPRIVKEB" + randomHex(28),
+                        strategy: "Long/Short Delta Neutral",
+                        balance: 75000,
+                        realizedPnl: 0,
+                        wins: 0,
+                        losses: 0,
+                        active: true,
+                        lastHash: pseudoSha256("KEB-INIT"),
+                        lastSignature: "SIG-KEB-" + randomHex(14).toUpperCase()
+                    },
+                    {
+                        id: "OFFLINE-GPRO-02",
+                        name: "Crypto Indépendante Hors Ligne — Signature, Hash & Blockchain créée par Gemini Pro",
+                        ticker: "GPRO",
+                        isOffline: true,
+                        address: "0xGPR" + randomHex(37),
+                        apiKey: "OFF-GPR-" + randomAlnum(4) + "-" + randomAlnum(4),
+                        privKey: "0xPRIVGPR" + randomHex(28),
+                        strategy: "Arbitrage Volatilité",
+                        balance: 82000,
+                        realizedPnl: 0,
+                        wins: 0,
+                        losses: 0,
+                        active: true,
+                        lastHash: pseudoSha256("GPRO-INIT"),
+                        lastSignature: "SIG-GPRO-" + randomHex(14).toUpperCase()
+                    },
+                    {
+                        id: "OFFLINE-KEBGP-03",
+                        name: "Crypto créée Karim El Brirchi & Gemini Pro",
+                        ticker: "KEBGP",
+                        isOffline: true,
+                        address: "0xKGP" + randomHex(37),
+                        apiKey: "OFF-KGP-" + randomAlnum(4) + "-" + randomAlnum(4),
+                        privKey: "0xPRIVKGP" + randomHex(28),
+                        strategy: "Hedging Inversions de Flux",
+                        balance: 95000,
+                        realizedPnl: 0,
+                        wins: 0,
+                        losses: 0,
+                        active: true,
+                        lastHash: pseudoSha256("KEBGP-INIT"),
+                        lastSignature: "SIG-KGP-" + randomHex(14).toUpperCase()
+                    }
+                ];
+            }
+
+            function createRandomWallet() {
+                const num = Math.floor(1000 + Math.random() * 8999);
+                return {
+                    id: "WLT-47-" + num,
+                    name: "Wallet Gemini Cloud " + num,
+                    ticker: "GC",
+                    isOffline: false,
+                    address: "0x" + randomHex(40),
+                    apiKey: "GCLOUD-" + randomAlnum(4) + "-" + randomAlnum(4),
+                    privKey: "0xPRIV" + randomHex(30),
+                    strategy: STRATEGIES[Math.floor(Math.random() * STRATEGIES.length)],
+                    balance: Math.round((20000 + Math.random() * 60000) / 500) * 500,
+                    realizedPnl: 0,
+                    wins: 0,
+                    losses: 0,
+                    active: true,
+                    lastHash: pseudoSha256("WLT-" + num),
+                    lastSignature: "SIG-GC-" + randomHex(12).toUpperCase()
+                };
+            }
+
+            function createInitialState() {
+                const wallets = createCustomOfflineWallets();
+                for (let i = 0; i < 6; i++) wallets.push(createRandomWallet());
+                const genesisHash = pseudoSha256("GENESIS-TS47-BLOCKCHAIN");
+                return {
+                    wallets: wallets,
+                    positions: [],
+                    blockchain: [
+                        {
+                            index: 0,
+                            type: "SETTLEMENT",
+                            timestamp: new Date().toLocaleTimeString("fr-FR"),
+                            prevHash: "0".repeat(64),
+                            hash: genesisHash,
+                            nonce: 47001,
+                            difficulty: 0,
+                            signature: "SIG-GENESIS-" + genesisHash.slice(0, 12).toUpperCase(),
+                            walletId: "GENESIS-TS47",
+                            txSummary: "Bloc Genèse — Initialisation du registre",
+                            profit: 0
+                        }
+                    ],
+                    miningStats: {
+                        totalHashes: 0,
+                        minedBlocks: 0,
+                        totalRewards: 0,
+                        totalBlockTimeMs: 0
+                    }
+                };
+            }
+
+            function loadState() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && Array.isArray(parsed.wallets) && parsed.wallets.length > 0) {
+                            if (!parsed.miningStats) {
+                                parsed.miningStats = { totalHashes: 0, minedBlocks: 0, totalRewards: 0, totalBlockTimeMs: 0 };
+                            }
+                            return parsed;
+                        }
+                    }
+                } catch (e) {}
+                return createInitialState();
+            }
+
+            function saveState() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                } catch (e) {}
+            }
+
+            function initMarketHistory() {
+                priceHistory = [];
+                currentPrice = 100.0;
+                for (let i = 0; i < 70; i++) {
+                    currentPrice = Math.max(40, currentPrice + (Math.random() - 0.495) * 0.9);
+                    priceHistory.push(currentPrice);
+                }
+            }
+
+            // =========================================================
+            // NOTIFICATIONS & CONSOLES
+            // =========================================================
+            function showToast(msg) {
+                const container = document.getElementById("toast-container");
+                if (!container) return;
+                const el = document.createElement("div");
+                el.className = "toast";
+                el.textContent = msg;
+                container.appendChild(el);
+                setTimeout(() => el.remove(), 2800);
+            }
+
+            function addLog(text, type) {
+                const box = document.getElementById("logs-container");
+                if (!box) return;
+                const el = document.createElement("div");
+                el.className = "log-item " + (type ? "log-" + type : "");
+                el.textContent = "[" + new Date().toLocaleTimeString("fr-FR") + "] " + text;
+                box.prepend(el);
+                while (box.children.length > 45) box.removeChild(box.lastChild);
+            }
+
+            function addMinerLog(text, color) {
+                const box = document.getElementById("mining-console");
+                if (!box) return;
+                const el = document.createElement("div");
+                el.style.color = color || "#94a3b8";
+                el.style.whiteSpace = "nowrap";
+                el.style.overflow = "hidden";
+                el.style.textOverflow = "ellipsis";
+                el.textContent = "[" + new Date().toLocaleTimeString("fr-FR") + "] " + text;
+                box.prepend(el);
+                while (box.children.length > 50) box.removeChild(box.lastChild);
+            }
+
+            // =========================================================
+            // MOTEUR DE TRADING
+            // =========================================================
+            function calcEMA(data, period) {
+                if (!data.length) return [];
+                const k = 2 / (period + 1);
+                const ema = [data[0]];
+                for (let i = 1; i < data.length; i++) ema.push(data[i] * k + ema[i - 1] * (1 - k));
+                return ema;
+            }
+
+            function calcPosPnl(pos) {
+                const diff = pos.side === "LONG" ? (currentPrice - pos.entryPrice) : (pos.entryPrice - currentPrice);
+                return Number((diff * pos.size).toFixed(2));
+            }
+
+            function openPosition(side) {
+                const activeWallets = appState.wallets.filter(w => w.active);
+                const wallet = activeWallets[Math.floor(Math.random() * activeWallets.length)];
+                if (!wallet) return;
+                const pos = {
+                    id: "POS-" + randomAlnum(5),
+                    side: side,
+                    walletId: wallet.id,
+                    strategy: wallet.strategy,
+                    entryPrice: Number(currentPrice.toFixed(2)),
+                    size: Math.floor(8 + Math.random() * 24)
+                };
+                appState.positions.unshift(pos);
+                if (appState.positions.length > 24) settlePosition(appState.positions.pop());
+
+                tradeMarkers.push({ index: priceHistory.length - 1, price: currentPrice, side: side });
+                if (tradeMarkers.length > 40) tradeMarkers.shift();
+
+                addLog(side + " ouvert (" + pos.walletId + ") @ " + pos.entryPrice.toFixed(2) + " • Taille " + pos.size, side === "LONG" ? "long" : "short");
+            }
+
+            function settlePosition(pos) {
+                const pnl = calcPosPnl(pos);
+                const wallet = appState.wallets.find(w => w.id === pos.walletId);
+                if (wallet) {
+                    wallet.balance = Number((wallet.balance + pnl).toFixed(2));
+                    wallet.realizedPnl = Number((wallet.realizedPnl + pnl).toFixed(2));
+                    if (pnl >= 0) wallet.wins++; else wallet.losses++;
+                    if (wallet.isOffline) {
+                        addBlock("SETTLEMENT", wallet, pnl, 0, Math.floor(10000 + Math.random() * 89999), "Règlement " + pos.side + " " + pos.id);
+                    }
+                }
+                addLog("Clôture " + pos.id + " (" + pos.walletId + ") : " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " €", "hedge");
+            }
+
+            function closePositionById(posId) {
+                const idx = appState.positions.findIndex(p => p.id === posId);
+                if (idx === -1) return;
+                settlePosition(appState.positions.splice(idx, 1)[0]);
+                saveState();
+                renderAll();
+            }
+
+            function addBlock(type, wallet, profitDelta, difficulty, nonce, txSummary, forcedHash) {
+                const prev = appState.blockchain[0];
+                const index = prev ? prev.index + 1 : 0;
+                const prevHash = prev ? prev.hash : "0".repeat(64);
+                const timestamp = new Date().toLocaleTimeString("fr-FR");
+                const hash = forcedHash || pseudoSha256(index + "|" + timestamp + "|" + prevHash + "|" + nonce + "|" + wallet.id + "|" + profitDelta.toFixed(2));
+                const sig = "SIG-" + (wallet.ticker || "TS47") + "-" + hash.slice(0, 12).toUpperCase();
+
+                wallet.lastHash = hash;
+                wallet.lastSignature = sig;
+
+                appState.blockchain.unshift({
+                    index: index,
+                    type: type,
+                    timestamp: timestamp,
+                    prevHash: prevHash,
+                    hash: hash,
+                    nonce: nonce,
+                    difficulty: difficulty,
+                    signature: sig,
+                    walletId: wallet.id,
+                    txSummary: txSummary,
+                    profit: Number(profitDelta.toFixed(2))
+                });
+                if (appState.blockchain.length > 40) appState.blockchain.pop();
+                return appState.blockchain[0];
+            }
+
+            function simulationTick() {
+                if (isRunning) {
+                    tickCounter++;
+                    const delta = (Math.random() - 0.492) * volatility * 1.1;
+                    currentPrice = Math.max(40, Number((currentPrice + delta).toFixed(2)));
+                    priceHistory.push(currentPrice);
+                    if (priceHistory.length > 90) {
+                        priceHistory.shift();
+                        tradeMarkers.forEach(m => m.index--);
+                        tradeMarkers = tradeMarkers.filter(m => m.index >= 0);
+                    }
+
+                    const flowDir = delta >= 0 ? 1 : -1;
+                    if (flowDir !== lastFlowDirection && Math.random() > 0.45) {
+                        openPosition(flowDir === 1 ? "LONG" : "SHORT");
+                        lastFlowDirection = flowDir;
+                    } else if (tickCounter % 5 === 0) {
+                        openPosition(Math.random() > 0.5 ? "LONG" : "SHORT");
+                    }
+
+                    if (appState.positions.length > 0 && tickCounter % 4 === 0) {
+                        const target = appState.positions[appState.positions.length - 1];
+                        if (Math.abs(calcPosPnl(target)) > 8 || appState.positions.length > 8) {
+                            closePositionById(target.id);
+                        }
+                    }
+
+                    if (tickCounter % 3 === 0) saveState();
+                }
+
+                // Mise à jour continue du hashrate (même si le trading est en pause)
+                currentHashrate = isMining ? hashesThisSecond : 0;
+                hashesThisSecond = 0;
+                hashrateHistory.push(currentHashrate);
+                if (hashrateHistory.length > 40) hashrateHistory.shift();
+
+                renderAll();
+                drawMarketChart();
+                drawHashrateChart();
+            }
+
+            // =========================================================
+            // MOTEUR DE MINAGE PROOF-OF-WORK (NON-BLOQUANT)
+            // =========================================================
+            function getTargetMiningWallet() {
+                const mode = document.getElementById("miner-wallet-select").value;
+                const offWallets = appState.wallets.filter(w => w.isOffline);
+                if (mode === "AUTO") {
+                    const w = offWallets[autoWalletIdx % offWallets.length];
+                    autoWalletIdx++;
+                    return w || appState.wallets[0];
+                }
+                return appState.wallets.find(w => w.id === mode) || offWallets[0] || appState.wallets[0];
+            }
+
+            function miningLoopChunk() {
+                if (!isMining) return;
+                const threads = parseInt(document.getElementById("miner-threads").value, 10) || 3;
+                const difficulty = parseInt(document.getElementById("miner-difficulty").value, 10) || 2;
+                const targetPrefix = "0".repeat(difficulty);
+                const prevHash = appState.blockchain[0] ? appState.blockchain[0].hash : "0".repeat(64);
+                const batchSize = threads * 28;
+                let lastHash = "";
+
+                for (let i = 0; i < batchSize; i++) {
+                    currentNonce++;
+                    hashesThisSecond++;
+                    appState.miningStats.totalHashes++;
+                    lastHash = pseudoSha256(prevHash + "|POW|" + currentNonce);
+
+                    if (lastHash.startsWith(targetPrefix)) {
+                        const now = Date.now();
+                        const elapsed = Math.max(100, now - lastBlockFoundAt);
+                        lastBlockFoundAt = now;
+
+                        const reward = Number((45 * difficulty + Math.random() * 25).toFixed(2));
+                        const destWallet = getTargetMiningWallet();
+                        destWallet.balance = Number((destWallet.balance + reward).toFixed(2));
+                        destWallet.realizedPnl = Number((destWallet.realizedPnl + reward).toFixed(2));
+                        destWallet.wins++;
+
+                        appState.miningStats.minedBlocks++;
+                        appState.miningStats.totalRewards = Number((appState.miningStats.totalRewards + reward).toFixed(2));
+                        appState.miningStats.totalBlockTimeMs += elapsed;
+
+                        const newBlk = addBlock("POW", destWallet, reward, difficulty, currentNonce, "Minage PoW validé (diff " + difficulty + ")", lastHash);
+                        saveState();
+
+                        const banner = document.getElementById("mining-banner");
+                        banner.textContent = "✓ BLOC #" + newBlk.index + " MINÉ ! Nonce: " + currentNonce + " • +" + reward.toFixed(2) + " € crédité sur " + destWallet.id + " (" + lastHash.slice(0, 14) + "...)";
+                        banner.classList.add("show");
+
+                        addMinerLog("★ BLOC #" + newBlk.index + " TROUVÉ | Nonce: " + currentNonce + " | Hash: " + lastHash.slice(0, 22) + "... | +" + reward.toFixed(2) + " € → " + destWallet.id, "#fcd34d");
+                        addLog("Bloc PoW #" + newBlk.index + " miné → +" + reward.toFixed(2) + " € sur " + destWallet.id, "mine");
+                        showToast("Bloc #" + newBlk.index + " miné ! +" + reward.toFixed(2) + " €");
+                        break;
+                    }
+                }
+
+                if (Math.random() > 0.65 && lastHash) {
+                    addMinerLog("Nonce #" + currentNonce + " → " + lastHash.slice(0, 28) + "... (cible: " + targetPrefix + ")", "#64748b");
+                }
+
+                minerTimer = setTimeout(miningLoopChunk, 50);
+            }
+
+            function toggleMining(forceState) {
+                const next = typeof forceState === "boolean" ? forceState : !isMining;
+                isMining = next;
+                const btn = document.getElementById("btn-toggle-mining");
+                const qBtn = document.getElementById("btn-quick-mine");
+                if (isMining) {
+                    lastBlockFoundAt = Date.now();
+                    btn.textContent = "⏹ Arrêter le minage";
+                    btn.className = "btn-danger";
+                    qBtn.textContent = "⏹ Stop Minage";
+                    addMinerLog("Démarrage du moteur PoW asynchrone...", "#67e8f9");
+                    miningLoopChunk();
+                } else {
+                    clearTimeout(minerTimer);
+                    btn.textContent = "▶ Démarrer le minage";
+                    btn.className = "btn-amber";
+                    qBtn.textContent = "⛏ Minage";
+                    addMinerLog("Mineur PoW arrêté.", "#fca5a5");
+                }
+                renderAll();
+            }
+
+            // =========================================================
+            // GRAPHIQUES CANVAS (RESIZE OBSERVER + DPR)
+            // =========================================================
+            const mCanvas = document.getElementById("market-canvas");
+            const mBox = document.getElementById("market-canvas-box");
+            const mCtx = mCanvas.getContext("2d");
+
+            const hCanvas = document.getElementById("hashrate-canvas");
+            const hBox = document.getElementById("hashrate-canvas-box");
+            const hCtx = hCanvas.getContext("2d");
+
+            function setupCanvasSize(canvas, box, ctx) {
+                const rect = box.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) return { W: 0, H: 0 };
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = Math.floor(rect.width * dpr);
+                canvas.height = Math.floor(rect.height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                return { W: rect.width, H: rect.height };
+            }
+
+            function drawMarketChart() {
+                const { W, H } = setupCanvasSize(mCanvas, mBox, mCtx);
+                if (W === 0 || priceHistory.length < 2) return;
+
+                mCtx.clearRect(0, 0, W, H);
+                const padL = 12, padR = 54, padT = 18, padB = 22;
+                const plotW = W - padL - padR;
+                const plotH = H - padT - padB;
+                const histW = plotW * 0.84;
+
+                const minP = Math.min(...priceHistory) - 1.5;
+                const maxP = Math.max(...priceHistory) + 1.5;
+                const range = Math.max(1, maxP - minP);
+                const xAt = i => padL + (i / (priceHistory.length - 1)) * histW;
+                const yAt = p => padT + ((maxP - p) / range) * plotH;
+
+                mCtx.strokeStyle = "rgba(30,42,69,0.7)";
+                mCtx.lineWidth = 1;
+                mCtx.fillStyle = "#8b9bb8";
+                mCtx.font = "11px ui-monospace, monospace";
+                for (let g = 0; g <= 4; g++) {
+                    const y = padT + (plotH / 4) * g;
+                    mCtx.beginPath(); mCtx.moveTo(padL, y); mCtx.lineTo(W - padR, y); mCtx.stroke();
+                    mCtx.fillText((maxP - (range / 4) * g).toFixed(1), W - padR + 6, y + 4);
+                }
+
+                const lastX = xAt(priceHistory.length - 1), lastY = yAt(currentPrice);
+                const spreadPx = Math.min(plotH * 0.28, volatility * 22);
+                mCtx.fillStyle = "rgba(6,182,212,0.14)";
+                mCtx.beginPath(); mCtx.moveTo(lastX, lastY); mCtx.lineTo(W - padR, lastY - spreadPx); mCtx.lineTo(W - padR, lastY + spreadPx); mCtx.closePath(); mCtx.fill();
+
+                const drawLine = (arr, color, width) => {
+                    mCtx.strokeStyle = color; mCtx.lineWidth = width; mCtx.beginPath();
+                    arr.forEach((p, i) => i === 0 ? mCtx.moveTo(xAt(i), yAt(p)) : mCtx.lineTo(xAt(i), yAt(p)));
+                    mCtx.stroke();
+                };
+
+                drawLine(calcEMA(priceHistory, 20), "#a78bfa", 1.5);
+                drawLine(calcEMA(priceHistory, 8), "#f59e0b", 1.5);
+                drawLine(priceHistory, "#38bdf8", 2.2);
+
+                tradeMarkers.forEach(m => {
+                    mCtx.fillStyle = m.side === "LONG" ? "#10b981" : "#ef4444";
+                    mCtx.beginPath(); mCtx.arc(xAt(m.index), yAt(m.price), 4, 0, Math.PI * 2); mCtx.fill();
+                });
+
+                mCtx.fillStyle = "#fff";
+                mCtx.beginPath(); mCtx.arc(lastX, lastY, 4.5, 0, Math.PI * 2); mCtx.fill();
+            }
+
+            function drawHashrateChart() {
+                const { W, H } = setupCanvasSize(hCanvas, hBox, hCtx);
+                if (W === 0) return;
+
+                hCtx.clearRect(0, 0, W, H);
+                const padL = 12, padR = 58, padT = 16, padB = 20;
+                const plotW = W - padL - padR;
+                const plotH = H - padT - padB;
+                const maxH = Math.max(500, ...hashrateHistory) * 1.15;
+
+                hCtx.strokeStyle = "rgba(30,42,69,0.7)";
+                hCtx.fillStyle = "#8b9bb8";
+                hCtx.font = "11px ui-monospace, monospace";
+                for (let g = 0; g <= 3; g++) {
+                    const y = padT + (plotH / 3) * g;
+                    hCtx.beginPath(); hCtx.moveTo(padL, y); hCtx.lineTo(W - padR, y); hCtx.stroke();
+                    hCtx.fillText(Math.round(maxH - (maxH / 3) * g) + " H/s", W - padR + 5, y + 4);
+                }
+
+                hCtx.strokeStyle = "#06b6d4";
+                hCtx.lineWidth = 2;
+                hCtx.beginPath();
+                hashrateHistory.forEach((val, i) => {
+                    const x = padL + (i / (hashrateHistory.length - 1)) * plotW;
+                    const y = padT + ((maxH - val) / maxH) * plotH;
+                    if (i === 0) hCtx.moveTo(x, y); else hCtx.lineTo(x, y);
+                });
+                hCtx.stroke();
+            }
+
+            // =========================================================
+            // EXPORTS JSON / TXT
+            // =========================================================
+            function downloadFile(content, filename, mime) {
+                const blob = new Blob([content], { type: mime });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url; a.download = filename;
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+
+            function formatWalletTxt(w) {
+                return [
+                    "ID          : " + w.id,
+                    "INTITULE    : " + (w.name || w.id),
+                    "STRATEGIE   : " + w.strategy,
+                    "ADRESSE HEX : " + w.address,
+                    "CLE API     : " + w.apiKey,
+                    "CLE PRIVEE  : " + w.privKey,
+                    "SOLDE       : " + w.balance.toFixed(2) + " EUR",
+                    "PNL ENCAISSE: " + w.realizedPnl.toFixed(2) + " EUR",
+                    "HASH SHA256 : " + (w.lastHash || ""),
+                    "SIGNATURE   : " + (w.lastSignature || "")
+                ].join("\n");
+            }
+
+            function exportAll(format) {
+                const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+                if (format === "json") {
+                    downloadFile(JSON.stringify({ app: "Trading Strategy 47", exportedAt: new Date().toISOString(), ...appState }, null, 2), "TS47-" + stamp + ".json", "application/json");
+                } else {
+                    const txt = "TRADING STRATEGY 47 — EXPORT COMPLET\n\n" + appState.wallets.map(formatWalletTxt).join("\n\n---\n\n") +
+                        "\n\n=== MINI-BLOCKCHAIN ===\n" + appState.blockchain.map(b => "#" + b.index + " [" + b.type + "] " + b.walletId + " | Nonce:" + b.nonce + " | " + b.hash).join("\n");
+                    downloadFile(txt, "TS47-" + stamp + ".txt", "text/plain;charset=utf-8");
+                }
+                showToast("Export global (." + format.toUpperCase() + ") téléchargé");
+            }
+
+            function exportMiningReport(format) {
+                const powBlocks = appState.blockchain.filter(b => b.type === "POW");
+                const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+                if (format === "json") {
+                    downloadFile(JSON.stringify({ report: "TS47 Mining PoW", exportedAt: new Date().toISOString(), stats: appState.miningStats, minedBlocks: powBlocks }, null, 2), "TS47-mining-" + stamp + ".json", "application/json");
+                } else {
+                    const txt = "RAPPORT MINAGE POW — TRADING STRATEGY 47\n" +
+                        "Total Hashs : " + appState.miningStats.totalHashes + "\n" +
+                        "Blocs Minés : " + appState.miningStats.minedBlocks + "\n" +
+                        "Récompenses : " + appState.miningStats.totalRewards.toFixed(2) + " EUR\n\n" +
+                        powBlocks.map(b => "#" + b.index + " | " + b.timestamp + " | " + b.walletId + " | Nonce:" + b.nonce + " | +" + b.profit.toFixed(2) + " EUR | " + b.hash).join("\n");
+                    downloadFile(txt, "TS47-mining-" + stamp + ".txt", "text/plain;charset=utf-8");
+                }
+                showToast("Rapport de minage (." + format.toUpperCase() + ") téléchargé");
+            }
+
+            function copyToClipboard(text) {
+                const ta = document.createElement("textarea");
+                ta.value = text;
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand("copy");
+                    showToast("Copié dans le presse-papiers");
+                } catch (e) {}
+                document.body.removeChild(ta);
+            }
+
+            // =========================================================
+            // RENDU GLOBAL
+            // =========================================================
+            function renderAll() {
+                const totalCap = appState.wallets.reduce((s, w) => s + w.balance, 0);
+                const totalRealized = appState.wallets.reduce((s, w) => s + w.realizedPnl, 0);
+                const totalWins = appState.wallets.reduce((s, w) => s + w.wins, 0);
+                const totalLosses = appState.wallets.reduce((s, w) => s + w.losses, 0);
+                const totalUnrealized = appState.positions.reduce((s, p) => s + calcPosPnl(p), 0);
+                const globalPnl = totalRealized + totalUnrealized;
+                const chainHeight = appState.blockchain[0] ? appState.blockchain[0].index : 0;
+                const hrText = formatHashrate(currentHashrate);
+                const winrate = (totalWins + totalLosses) > 0 ? Math.round((totalWins / (totalWins + totalLosses)) * 100) + "%" : "--%";
+                const avgSec = appState.miningStats.minedBlocks > 0
+                    ? (appState.miningStats.totalBlockTimeMs / appState.miningStats.minedBlocks / 1000).toFixed(1) + " s"
+                    : "-- s";
+
+                // Header
+                document.getElementById("hdr-hashrate").textContent = hrText;
+                const hdrPnl = document.getElementById("hdr-global-pnl");
+                hdrPnl.textContent = (globalPnl >= 0 ? "+" : "") + globalPnl.toFixed(2) + " €";
+                hdrPnl.className = globalPnl >= 0 ? "text-green" : "text-red";
+
+                // Dashboard KPIs
+                document.getElementById("kpi-capital").textContent = totalCap.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+                document.getElementById("kpi-wallet-count").textContent = appState.wallets.length + " wallets synchronisés";
+                const kpiReal = document.getElementById("kpi-realized");
+                kpiReal.textContent = (totalRealized >= 0 ? "+" : "") + totalRealized.toFixed(2) + " €";
+                kpiReal.className = "kpi-value tabular " + (totalRealized >= 0 ? "text-green" : "text-red");
+                document.getElementById("kpi-winrate").textContent = "Réussite : " + winrate;
+                document.getElementById("kpi-open-count").textContent = appState.positions.length;
+                document.getElementById("kpi-unrealized").textContent = "Latent : " + (totalUnrealized >= 0 ? "+" : "") + totalUnrealized.toFixed(2) + " €";
+                document.getElementById("kpi-hashrate").textContent = hrText;
+                document.getElementById("kpi-miner-status").textContent = isMining ? "Minage PoW actif" : "Mineur en attente";
+                document.getElementById("kpi-blocks").textContent = appState.miningStats.minedBlocks;
+                document.getElementById("kpi-chain-height").textContent = "Hauteur chaîne : #" + chainHeight;
+
+                // Indicateurs onglet 2
+                const ema8 = calcEMA(priceHistory, 8);
+                const ema20 = calcEMA(priceHistory, 20);
+                const e8 = ema8[ema8.length - 1] || currentPrice;
+                const e20 = ema20[ema20.length - 1] || currentPrice;
+                document.getElementById("ind-price").textContent = "Prix : " + currentPrice.toFixed(2);
+                document.getElementById("ind-ema8").textContent = "EMA8 : " + e8.toFixed(2);
+                document.getElementById("ind-ema20").textContent = "EMA20 : " + e20.toFixed(2);
+                const sigEl = document.getElementById("ind-signal");
+                if (e8 >= e20) { sigEl.textContent = "SIGNAL : LONG"; sigEl.className = "badge badge-green"; }
+                else { sigEl.textContent = "SIGNAL : SHORT"; sigEl.className = "badge badge-red"; }
+
+                // Mining KPIs
+                document.getElementById("m-kpi-hashrate").textContent = hrText;
+                document.getElementById("m-kpi-status").textContent = isMining ? "En cours..." : "Arrêté";
+                document.getElementById("m-kpi-total-hashes").textContent = appState.miningStats.totalHashes.toLocaleString("fr-FR");
+                document.getElementById("m-kpi-blocks").textContent = appState.miningStats.minedBlocks;
+                document.getElementById("m-kpi-avg-time").textContent = "Temps moyen : " + avgSec;
+                document.getElementById("m-kpi-rewards").textContent = "+" + appState.miningStats.totalRewards.toFixed(2) + " €";
+
+                // Table Positions
+                const posTbody = document.getElementById("positions-tbody");
+                if (!appState.positions.length) {
+                    posTbody.innerHTML = '<tr><td colspan="9" class="text-muted" style="text-align:center; padding:20px;">Aucune position ouverte.</td></tr>';
+                } else {
+                    posTbody.innerHTML = appState.positions.map(p => {
+                        const pnl = calcPosPnl(p);
+                        return '<tr><td class="mono">' + p.id + '</td>' +
+                            '<td><span class="badge ' + (p.side === "LONG" ? "badge-green" : "badge-red") + '">' + p.side + '</span></td>' +
+                            '<td class="mono">' + p.walletId + '</td>' +
+                            '<td>' + p.strategy + '</td>' +
+                            '<td class="mono tabular">' + p.entryPrice.toFixed(2) + '</td>' +
+                            '<td class="mono tabular">' + currentPrice.toFixed(2) + '</td>' +
+                            '<td class="mono tabular">' + p.size + '</td>' +
+                            '<td class="mono tabular ' + (pnl >= 0 ? "text-green" : "text-red") + '">' + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + ' €</td>' +
+                            '<td><button class="btn-sm" data-close-pos="' + p.id + '">Clôturer</button></td></tr>';
+                    }).join("");
+                }
+
+                // Table Wallets
+                document.getElementById("wallets-tbody").innerHTML = appState.wallets.map(w => {
+                    const rev = !!revealedKeys[w.id];
+                    return '<tr>' +
+                        '<td class="mono" style="font-weight:700; color:#fff;">' + w.id + '</td>' +
+                        '<td>' + w.strategy + '</td>' +
+                        '<td class="mono text-muted">' + w.address.slice(0, 12) + '…' + w.address.slice(-4) + '</td>' +
+                        '<td class="mono text-cyan">' + w.apiKey + '</td>' +
+                        '<td class="mono"><span class="text-amber">' + (rev ? w.privKey.slice(0, 14) + '…' : '••••••••••') + '</span> ' +
+                            '<button class="btn-sm" data-toggle-key="' + w.id + '">' + (rev ? 'Masquer' : 'Voir') + '</button></td>' +
+                        '<td class="mono tabular">' + w.balance.toFixed(2) + ' €</td>' +
+                        '<td class="mono tabular ' + (w.realizedPnl >= 0 ? "text-green" : "text-red") + '">' + (w.realizedPnl >= 0 ? "+" : "") + w.realizedPnl.toFixed(2) + ' €</td>' +
+                        '<td style="display:flex; gap:4px;"><button class="btn-sm" data-copy-addr="' + w.address + '">Copier</button>' +
+                            '<button class="btn-sm" data-dl-json="' + w.id + '">.JSON</button></td></tr>';
+                }).join("");
+
+                // Offline Wallets
+                document.getElementById("offline-wallets-grid").innerHTML = appState.wallets.filter(w => w.isOffline).map(w => {
+                    const rev = !!revealedKeys[w.id];
+                    return '<div class="wallet-card">' +
+                        '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">' +
+                            '<div><span class="badge badge-cyan">' + w.id + '</span><h3 style="margin-top:6px;">' + w.name + '</h3></div>' +
+                            '<span class="badge badge-green">OFFLINE</span>' +
+                        '</div>' +
+                        '<div class="wallet-metrics">' +
+                            '<div><div class="kpi-label">Solde Live</div><div class="mono tabular" style="font-weight:700; font-size:15px;">' + w.balance.toFixed(2) + ' €</div></div>' +
+                            '<div><div class="kpi-label">Encaissé / Miné</div><div class="mono tabular text-green" style="font-weight:700; font-size:15px;">+' + w.realizedPnl.toFixed(2) + ' €</div></div>' +
+                        '</div>' +
+                        '<div class="kv-list">' +
+                            '<div class="kv-row"><span class="text-muted">Adresse :</span><span class="kv-val">' + w.address + '</span></div>' +
+                            '<div class="kv-row"><span class="text-muted">Clé Privée :</span><span class="kv-val text-amber">' + (rev ? w.privKey : '••••••••••••••••') + '</span></div>' +
+                            '<div class="kv-row"><span class="text-muted">Hash SHA-256 :</span><span class="kv-val text-cyan">' + w.lastHash + '</span></div>' +
+                            '<div class="kv-row"><span class="text-muted">Signature :</span><span class="kv-val text-green">' + w.lastSignature + '</span></div>' +
+                        '</div>' +
+                        '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">' +
+                            '<button class="btn-sm" data-toggle-key="' + w.id + '">' + (rev ? 'Masquer clé' : 'Voir clé') + '</button>' +
+                            '<button class="btn-cyan btn-sm" data-dl-json="' + w.id + '">⬇ .JSON</button>' +
+                            '<button class="btn-sm" data-dl-txt="' + w.id + '">⬇ .TXT</button>' +
+                        '</div></div>';
+                }).join("");
+
+                // Blockchain Feed
+                document.getElementById("chain-badge").textContent = "Hauteur : #" + chainHeight;
+                document.getElementById("blockchain-feed").innerHTML = appState.blockchain.slice(0, 18).map(b =>
+                    '<div class="block-card ' + (b.type === "POW" ? "pow-block" : "") + '">' +
+                        '<div class="block-hashes">' +
+                            '<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">' +
+                                '<span class="badge ' + (b.type === "POW" ? "badge-amber" : "badge-cyan") + '">#' + b.index + ' ' + b.type + '</span>' +
+                                '<span style="color:#fff; font-weight:700;">' + b.walletId + '</span>' +
+                                '<span class="text-muted">' + b.timestamp + ' • Nonce: ' + b.nonce + '</span>' +
+                            '</div>' +
+                            '<div class="hash-line">Hash : <span class="' + (b.type === "POW" ? "text-amber" : "text-cyan") + '">' + b.hash + '</span></div>' +
+                            '<div class="hash-line">Sig  : <span class="text-green">' + b.signature + '</span> — ' + b.txSummary + '</div>' +
+                        '</div>' +
+                        '<div class="tabular ' + (b.profit >= 0 ? "text-green" : "text-red") + '" style="font-weight:700; font-size:13px;">' +
+                            (b.profit >= 0 ? "+" : "") + Number(b.profit).toFixed(2) + ' €' +
+                        '</div></div>'
+                ).join("");
+            }
+
+            // =========================================================
+            // INITIALISATION
+            // =========================================================
+            document.addEventListener("DOMContentLoaded", function () {
+                appState = loadState();
+                initMarketHistory();
+
+                // Onglets
+                document.querySelectorAll(".tab-btn").forEach(btn => {
+                    btn.addEventListener("click", function () {
+                        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+                        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+                        this.classList.add("active");
+                        document.getElementById("tab-" + this.getAttribute("data-tab")).classList.add("active");
+                        drawMarketChart();
+                        drawHashrateChart();
+                    });
+                });
+
+                // Header controls
+                document.getElementById("btn-toggle-sim").addEventListener("click", function () {
+                    isRunning = !isRunning;
+                    this.textContent = isRunning ? "⏸ Pause" : "▶ Reprendre";
+                    document.getElementById("status-text").textContent = isRunning ? "ACTIF" : "PAUSE";
+                    document.getElementById("status-dot").classList.toggle("paused", !isRunning);
+                });
+                document.getElementById("btn-export-json").addEventListener("click", () => exportAll("json"));
+                document.getElementById("btn-export-txt").addEventListener("click", () => exportAll("txt"));
+                document.getElementById("btn-export-offline-json").addEventListener("click", () => exportAll("json"));
+                document.getElementById("btn-export-offline-txt").addEventListener("click", () => exportAll("txt"));
+                document.getElementById("btn-export-mining-json").addEventListener("click", () => exportMiningReport("json"));
+                document.getElementById("btn-export-mining-txt").addEventListener("click", () => exportMiningReport("txt"));
+
+                // Sliders
+                document.getElementById("vol-slider").addEventListener("input", function () {
+                    volatility = parseFloat(this.value);
+                    document.getElementById("vol-display").textContent = volatility.toFixed(1) + "%";
+                });
+                document.getElementById("miner-threads").addEventListener("input", function () {
+                    document.getElementById("miner-threads-val").textContent = this.value + "x";
+                });
+                document.getElementById("miner-difficulty").addEventListener("input", function () {
+                    const d = parseInt(this.value, 10);
+                    const zeros = "0".repeat(d);
+                    document.getElementById("miner-diff-val").textContent = d + ' zéro' + (d > 1 ? 's' : '') + ' ("' + zeros + '...")';
+                    document.getElementById("m-target-badge").textContent = "Cible : " + zeros + "...";
+                });
+
+                // Actions
+                document.getElementById("btn-quick-mine").addEventListener("click", () => toggleMining());
+                document.getElementById("btn-toggle-mining").addEventListener("click", () => toggleMining());
+                document.getElementById("btn-clear-logs").addEventListener("click", () => document.getElementById("logs-container").innerHTML = "");
+                document.getElementById("btn-clear-miner-console").addEventListener("click", () => document.getElementById("mining-console").innerHTML = "");
+                document.getElementById("btn-open-long").addEventListener("click", () => { openPosition("LONG"); renderAll(); drawMarketChart(); });
+                document.getElementById("btn-open-short").addEventListener("click", () => { openPosition("SHORT"); renderAll(); drawMarketChart(); });
+                document.getElementById("btn-close-all").addEventListener("click", () => {
+                    while (appState.positions.length > 0) settlePosition(appState.positions.pop());
+                    saveState(); renderAll(); showToast("Positions clôturées.");
+                });
+                document.getElementById("btn-add-wallet").addEventListener("click", () => {
+                    const nw = createRandomWallet(); appState.wallets.push(nw); saveState(); renderAll(); showToast("Wallet " + nw.id + " créé.");
+                });
+                document.getElementById("btn-reset-storage").addEventListener("click", () => {
+                    localStorage.removeItem(STORAGE_KEY);
+                    appState = createInitialState();
+                    initMarketHistory();
+                    saveState(); renderAll(); drawMarketChart(); showToast("Application réinitialisée.");
+                });
+
+                // Délégation clics dynamiques
+                document.body.addEventListener("click", function (e) {
+                    const btn = e.target.closest("button");
+                    if (!btn) return;
+                    const closePos = btn.getAttribute("data-close-pos");
+                    const toggleKey = btn.getAttribute("data-toggle-key");
+                    const copyAddr = btn.getAttribute("data-copy-addr");
+                    const dlJson = btn.getAttribute("data-dl-json");
+                    const dlTxt = btn.getAttribute("data-dl-txt");
+
+                    if (closePos) closePositionById(closePos);
+                    if (toggleKey) { revealedKeys[toggleKey] = !revealedKeys[toggleKey]; renderAll(); }
+                    if (copyAddr) copyToClipboard(copyAddr);
+                    if (dlJson) {
+                        const w = appState.wallets.find(x => x.id === dlJson);
+                        if (w) downloadFile(JSON.stringify(w, null, 2), w.id + ".json", "application/json");
+                    }
+                    if (dlTxt) {
+                        const w = appState.wallets.find(x => x.id === dlTxt);
+                        if (w) downloadFile(formatWalletTxt(w), w.id + ".txt", "text/plain;charset=utf-8");
+                    }
+                });
+
+                if (typeof ResizeObserver !== "undefined") {
+                    const ro = new ResizeObserver(() => { drawMarketChart(); drawHashrateChart(); });
+                    ro.observe(mBox);
+                    ro.observe(hBox);
+                } else {
+                    window.addEventListener("resize", () => { drawMarketChart(); drawHashrateChart(); });
+                }
+
+                addLog("Trading Strategy 47 initialisé avec moteur de minage PoW.", "block");
+                renderAll();
+                drawMarketChart();
+                drawHashrateChart();
+                setInterval(simulationTick, 1000);
+            });
+        })();
+    </script>
+</body>
+</html>
